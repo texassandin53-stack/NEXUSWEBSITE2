@@ -1,0 +1,1489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MC Porter</title>
+<style>
+/* ── Reset ── */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:      #050a14;
+  --bg1:     #070e1c;
+  --bg2:     #0a1424;
+  --bg3:     #0e1c30;
+  --glass:   rgba(14,28,52,.72);
+  --glass2:  rgba(20,40,72,.68);
+  --glass3:  rgba(30,58,100,.52);
+  --b0:  rgba(100,160,255,.06);
+  --b1:  rgba(100,160,255,.12);
+  --b2:  rgba(100,160,255,.20);
+  --b3:  rgba(100,160,255,.35);
+  --b4:  rgba(100,160,255,.55);
+  --t1: #e0eeff;
+  --t2: #7aa2d4;
+  --t3: #3d6090;
+  --t4: #1e3255;
+  --acc:   #2a7fff;
+  --acc2:  #5599ff;
+  --acc3:  #88bbff;
+  --acc-g: rgba(42,127,255,.18);
+  --acc-b: rgba(42,127,255,.35);
+  --grn:  #00e5a0;
+  --grn-g:rgba(0,229,160,.12);
+  --amb:  #ffaa28;
+  --amb-g:rgba(255,170,40,.12);
+  --red:  #ff4a5a;
+  --red-g:rgba(255,74,90,.12);
+  --cyn:  #00d4ff;
+  --pur:  #aa7fff;
+  --mono: 'Cascadia Code','Fira Code','Consolas',monospace;
+  --glow-acc:  0 0 20px rgba(42,127,255,.3), 0 0 60px rgba(42,127,255,.1);
+  --glow-grn:  0 0 16px rgba(0,229,160,.3);
+  --glow-amb:  0 0 16px rgba(255,170,40,.3);
+  --sidebar-w: 268px;
+  --right-w:   330px;
+  --log-h:     110px;
+}
+html,body{height:100%;background:var(--bg);color:var(--t1);font-family:'Segoe UI',system-ui,sans-serif;font-size:13px;overflow:hidden;-webkit-font-smoothing:antialiased}
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(42,127,255,.25);border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:rgba(42,127,255,.45)}
+
+/* ── Background ── */
+#bg-canvas{position:fixed;inset:0;z-index:0;pointer-events:none}
+#app{position:relative;z-index:1;display:flex;flex-direction:column;height:100vh}
+
+/* ── Titlebar ── */
+#titlebar{
+  height:42px;display:flex;align-items:center;padding:0 16px;gap:12px;
+  -webkit-app-region:drag;user-select:none;flex-shrink:0;
+  background:var(--glass);border-bottom:1px solid var(--b1);
+  backdrop-filter:blur(20px);position:relative;z-index:100;
+}
+#titlebar::after{content:'';position:absolute;bottom:0;left:8%;right:8%;height:1px;
+  background:linear-gradient(90deg,transparent,var(--acc-b),transparent)}
+.tb-logo{display:flex;align-items:center;gap:10px}
+.tb-gem{width:26px;height:26px;position:relative;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.tb-gem-inner{
+  width:22px;height:22px;background:linear-gradient(135deg,var(--acc),#0055cc);
+  transform:rotate(45deg);border-radius:4px;box-shadow:var(--glow-acc);
+  display:flex;align-items:center;justify-content:center
+}
+.tb-gem-text{transform:rotate(-45deg);font-size:9px;font-weight:900;color:#fff;letter-spacing:-.5px}
+.tb-name{font-size:14px;font-weight:700;letter-spacing:.04em;color:var(--t1)}
+.tb-ver{
+  font-size:9px;font-weight:700;letter-spacing:.06em;
+  background:var(--acc-g);color:var(--acc2);
+  border:1px solid var(--acc-b);padding:2px 7px;border-radius:99px
+}
+.tb-sep{flex:1}
+.tb-stat{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--t3)}
+.sdot{width:7px;height:7px;border-radius:50%;background:var(--t4);flex-shrink:0;transition:all .3s}
+.sdot.ok{background:var(--grn);box-shadow:var(--glow-grn)}
+.sdot.busy{background:var(--amb);animation:pulse .9s ease-in-out infinite}
+.sdot.err{background:var(--red)}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.8)}}
+.win-btns{display:flex;gap:6px;-webkit-app-region:no-drag;margin-left:8px}
+.wbtn{width:13px;height:13px;border-radius:50%;border:none;cursor:pointer;transition:filter .15s;flex-shrink:0}
+.wbtn:hover{filter:brightness(1.3)}
+.wbtn-close{background:#ff5f57}.wbtn-min{background:#febc2e}.wbtn-max{background:#28c840}
+
+/* ── Shell ── */
+#shell{display:flex;flex:1;overflow:hidden;min-height:0}
+
+/* ── Sidebar ── */
+#sidebar{
+  width:var(--sidebar-w);flex-shrink:0;
+  background:var(--glass);border-right:1px solid var(--b1);
+  backdrop-filter:blur(24px);display:flex;flex-direction:column;overflow:hidden;position:relative
+}
+#sidebar::after{
+  content:'';position:absolute;top:0;right:0;bottom:0;width:1px;
+  background:linear-gradient(180deg,transparent 5%,var(--acc-b) 40%,var(--acc-b) 60%,transparent 95%)
+}
+.sb-sec{padding:11px 12px;border-bottom:1px solid var(--b0);flex-shrink:0}
+.sb-cap{
+  font-size:9.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--t4);margin-bottom:8px;display:flex;align-items:center;gap:6px
+}
+.sb-cap::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,var(--b1),transparent)}
+
+/* Drop zone */
+.drop-zone{
+  border:1px dashed var(--b2);border-radius:10px;
+  padding:14px 10px;text-align:center;cursor:pointer;
+  transition:all .2s;font-size:12px;color:var(--t3);
+  background:rgba(42,127,255,.04);position:relative;overflow:hidden
+}
+.drop-zone::before{
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(circle at 50% 0,rgba(42,127,255,.08),transparent 60%);
+  pointer-events:none
+}
+.drop-zone:hover,.drop-zone.over{
+  border-color:var(--acc2);background:var(--acc-g);color:var(--acc2);
+  box-shadow:0 0 24px rgba(42,127,255,.15)
+}
+.drop-zone.loaded{border-color:rgba(0,229,160,.4);background:var(--grn-g);color:var(--grn);cursor:default;box-shadow:var(--glow-grn)}
+.dz-icon{font-size:24px;margin-bottom:6px;opacity:.7}
+.jar-meta{font-size:10px;color:var(--t3);margin-top:5px;line-height:1.6}
+
+/* Version */
+.ver-grid{display:grid;grid-template-columns:1fr 22px 1fr;align-items:end;gap:5px;margin-bottom:7px}
+.ver-arr{text-align:center;color:var(--t4);padding-bottom:8px;font-size:13px}
+.field{margin-bottom:7px}
+.field-lbl{font-size:10px;color:var(--t3);margin-bottom:4px}
+.sel-wrap{position:relative}
+.sel-wrap::after{content:'▾';position:absolute;right:9px;top:50%;transform:translateY(-50%);color:var(--t3);pointer-events:none;font-size:9px}
+select,.inp{
+  width:100%;background:rgba(14,28,52,.8);border:1px solid var(--b2);border-radius:7px;
+  color:var(--t1);padding:7px 28px 7px 10px;font-size:12px;font-family:inherit;
+  appearance:none;cursor:pointer;transition:border-color .15s,box-shadow .15s;backdrop-filter:blur(8px)
+}
+select:focus,.inp:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(42,127,255,.12)}
+.inp{padding-right:10px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.det-row{min-height:18px;margin-top:3px}
+.chip{
+  display:inline-flex;align-items:center;gap:4px;
+  font-size:9.5px;font-weight:700;letter-spacing:.05em;
+  border-radius:99px;padding:2px 8px;
+  animation:chipPop .25s cubic-bezier(.34,1.56,.64,1)
+}
+@keyframes chipPop{from{opacity:0;transform:scale(.8) translateY(4px)}to{opacity:1;transform:none}}
+.chip-grn{background:var(--grn-g);color:var(--grn);border:1px solid rgba(0,229,160,.3)}
+.chip-amb{background:var(--amb-g);color:var(--amb);border:1px solid rgba(255,170,40,.3)}
+.chip-acc{background:var(--acc-g);color:var(--acc2);border:1px solid var(--acc-b)}
+.chip-red{background:var(--red-g);color:var(--red);border:1px solid rgba(255,74,90,.3)}
+
+/* Mode pills */
+.pills{display:flex;background:rgba(5,10,20,.6);border:1px solid var(--b2);border-radius:8px;overflow:hidden;backdrop-filter:blur(8px)}
+.pill{flex:1;padding:6px 0;font-size:11px;font-weight:600;cursor:pointer;border:none;background:transparent;color:var(--t3);transition:all .15s;font-family:inherit}
+.pill.on{background:var(--acc);color:#fff;box-shadow:var(--glow-acc)}
+.pill:not(.on):hover{background:rgba(42,127,255,.1);color:var(--t2)}
+.api-row{display:flex;gap:5px;margin-bottom:5px}
+.api-inp{
+  flex:1;background:rgba(14,28,52,.8);border:1px solid var(--b1);
+  border-radius:7px;color:var(--t1);padding:6px 8px;
+  font-size:10.5px;font-family:var(--mono);transition:border-color .15s;backdrop-filter:blur(8px)
+}
+.api-inp:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(42,127,255,.12)}
+.api-inp::placeholder{color:var(--t4)}
+
+/* File tree */
+.tree-hdr{display:flex;align-items:center;justify-content:space-between;padding:8px 12px 4px}
+.tree-filter{padding:4px 10px;flex-shrink:0}
+.tree-filter input{
+  width:100%;background:rgba(14,28,52,.6);border:1px solid var(--b1);
+  border-radius:6px;color:var(--t1);padding:5px 8px;font-size:11.5px;font-family:inherit;backdrop-filter:blur(8px)
+}
+.tree-filter input:focus{outline:none;border-color:var(--acc)}
+.tree-filter input::placeholder{color:var(--t4)}
+#file-tree{flex:1;overflow-y:auto;padding:0 0 8px}
+.folder-hdr{
+  display:flex;align-items:center;gap:5px;padding:5px 10px 3px;
+  font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--t4);cursor:pointer;user-select:none;transition:background .1s
+}
+.folder-hdr:hover{background:rgba(42,127,255,.05)}
+.folder-arr{font-size:8px;transition:transform .15s;color:var(--t4)}
+.folder-hdr.open .folder-arr{transform:rotate(90deg)}
+.folder-children{display:none}
+.folder-hdr.open+.folder-children{display:block}
+.fi{
+  display:flex;align-items:center;gap:7px;padding:4px 10px 4px 20px;
+  cursor:pointer;border-left:2px solid transparent;transition:all .12s;position:relative
+}
+.fi:hover{background:rgba(42,127,255,.06)}
+.fi.sel{background:var(--acc-g);border-left-color:var(--acc)}
+.fi.sel::before{content:'';position:absolute;left:-1px;top:0;bottom:0;width:1px;background:var(--acc);box-shadow:var(--glow-acc)}
+.fi-badge{
+  width:20px;height:20px;border-radius:4px;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+  font-size:8.5px;font-weight:900;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.4)
+}
+.t-java{background:linear-gradient(135deg,#1a5ccc,#0a40aa)}
+.t-kt{background:linear-gradient(135deg,#7c3aed,#5b21b6)}
+.t-gradle{background:linear-gradient(135deg,#076d4f,#044d36)}
+.t-mixin{background:linear-gradient(135deg,#7c2d9e,#5a1f74)}
+.t-module{background:linear-gradient(135deg,#c45400,#8b3a00)}
+.t-render{background:linear-gradient(135deg,#9d174d,#6d0f35)}
+.t-event{background:linear-gradient(135deg,#065e94,#044268)}
+.t-network{background:linear-gradient(135deg,#065f46,#034030)}
+.t-config{background:linear-gradient(135deg,#3d4466,#272e4a)}
+.t-util{background:linear-gradient(135deg,#274d8a,#1a3360)}
+.t-other{background:linear-gradient(135deg,#2a3448,#1a2233)}
+.t-toml{background:linear-gradient(135deg,#7a5c10,#50400a)}
+.t-json{background:linear-gradient(135deg,#7a3c10,#50280a)}
+.fi-name{flex:1;font-size:12px;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fi.sel .fi-name{color:var(--t1)}
+
+/* Confidence badge */
+.fi-conf{
+  font-size:9px;font-weight:700;letter-spacing:.03em;
+  border-radius:4px;padding:1px 5px;flex-shrink:0;
+  min-width:26px;text-align:center
+}
+.fi-conf.high{background:rgba(0,229,160,.15);color:var(--grn)}
+.fi-conf.mid{background:rgba(255,170,40,.15);color:var(--amb)}
+.fi-conf.low{background:rgba(255,74,90,.15);color:var(--red)}
+
+.fi-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;background:transparent;transition:all .3s}
+.fi-dot.ok{background:var(--grn);box-shadow:var(--glow-grn)}
+.fi-dot.run{background:var(--amb);animation:pulse .7s infinite;box-shadow:var(--glow-amb)}
+.fi-dot.err{background:var(--red)}
+
+/* ── Buttons ── */
+.btn{
+  display:inline-flex;align-items:center;gap:5px;
+  background:var(--glass2);border:1px solid var(--b2);border-radius:8px;
+  color:var(--t2);padding:6px 13px;font-size:12px;
+  font-family:inherit;cursor:pointer;transition:all .15s;
+  white-space:nowrap;backdrop-filter:blur(12px)
+}
+.btn:hover{background:var(--glass3);color:var(--t1);border-color:var(--b3);box-shadow:0 4px 16px rgba(0,0,0,.3)}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.3;cursor:not-allowed;transform:none}
+.btn-xs{padding:3px 9px;font-size:10.5px}
+.btn-acc{background:linear-gradient(135deg,var(--acc),#0055cc);border-color:rgba(42,127,255,.5);color:#fff;font-weight:600;box-shadow:var(--glow-acc)}
+.btn-acc:hover{background:linear-gradient(135deg,var(--acc2),var(--acc));box-shadow:0 0 28px rgba(42,127,255,.5)}
+.btn-grn{background:var(--grn-g);border-color:rgba(0,229,160,.35);color:var(--grn)}
+.btn-grn:hover{background:rgba(0,229,160,.2);box-shadow:var(--glow-grn)}
+.btn-red{background:var(--red-g);border-color:rgba(255,74,90,.3);color:var(--red)}
+.btn-icon{width:28px;height:28px;padding:0;justify-content:center;border-radius:7px}
+.btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+
+/* ── Center main ── */
+#main{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+#pbar{height:2px;background:rgba(42,127,255,.08);flex-shrink:0;position:relative;overflow:hidden}
+#pfill{height:100%;width:0%;background:linear-gradient(90deg,var(--acc),var(--cyn));transition:width .25s;box-shadow:0 0 8px var(--acc)}
+
+/* Toolbar */
+#ctb{
+  height:46px;background:var(--glass);backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--b1);display:flex;align-items:center;padding:0 14px;gap:8px;flex-shrink:0
+}
+.cpath{font-size:11.5px;color:var(--t2);font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.vseg{display:flex;background:rgba(5,10,20,.7);border:1px solid var(--b2);border-radius:8px;overflow:hidden;backdrop-filter:blur(12px)}
+.vb{padding:5px 13px;font-size:11px;font-weight:600;cursor:pointer;border:none;background:transparent;color:var(--t3);font-family:inherit;transition:all .15s;letter-spacing:.03em}
+.vb.on{background:var(--acc);color:#fff;box-shadow:var(--glow-acc)}
+.vb:not(.on):hover{background:rgba(42,127,255,.12);color:var(--t2)}
+.ctb-div{width:1px;height:18px;background:var(--b1);margin:0 3px}
+
+/* Empty state */
+#dropzone{flex:1;display:flex;align-items:center;justify-content:center;background:var(--bg)}
+.dz-center{display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;max-width:420px}
+.dz-diamond{width:80px;height:80px;position:relative;margin-bottom:8px}
+.dz-diamond-inner{
+  width:56px;height:56px;
+  background:linear-gradient(135deg,rgba(42,127,255,.2),rgba(42,127,255,.05));
+  border:1px solid var(--acc-b);border-radius:12px;transform:rotate(45deg);
+  position:absolute;top:12px;left:12px;box-shadow:var(--glow-acc);
+  display:flex;align-items:center;justify-content:center
+}
+.dz-diamond-icon{transform:rotate(-45deg);font-size:22px;opacity:.7}
+.dz-title{font-size:18px;font-weight:700;color:var(--t1);letter-spacing:-.01em}
+.dz-sub{font-size:12.5px;color:var(--t2);line-height:1.7;max-width:320px}
+.dz-exts{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.ext{font-size:10px;background:rgba(42,127,255,.08);color:var(--t3);border:1px solid var(--b2);padding:3px 9px;border-radius:6px;font-family:var(--mono)}
+
+/* Editor */
+#editor-wrap{flex:1;display:none;flex-direction:column;overflow:hidden}
+#tabbar{height:36px;background:var(--glass);backdrop-filter:blur(16px);border-bottom:1px solid var(--b1);display:flex;align-items:stretch;flex-shrink:0;overflow-x:auto}
+#tabbar::-webkit-scrollbar{height:0}
+.tab{
+  display:inline-flex;align-items:center;gap:6px;padding:0 16px;
+  font-size:12px;color:var(--t3);cursor:pointer;flex-shrink:0;
+  border-right:1px solid var(--b0);border-bottom:2px solid transparent;
+  transition:all .12s;white-space:nowrap;user-select:none
+}
+.tab:hover{background:rgba(42,127,255,.06);color:var(--t2)}
+.tab.on{color:var(--t1);border-bottom-color:var(--acc);background:rgba(42,127,255,.07)}
+.tab-col{width:8px;height:8px;border-radius:2px;flex-shrink:0}
+.tab-x{width:15px;height:15px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--t4);transition:all .1s}
+.tab-x:hover{background:rgba(255,74,90,.2);color:var(--red)}
+
+/* Panes */
+.split{display:grid;grid-template-columns:1fr 1px 1fr;flex:1;overflow:hidden}
+.pane{display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.pane-hdr{
+  height:28px;background:var(--glass2);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--b1);display:flex;align-items:center;padding:0 12px;gap:7px;flex-shrink:0
+}
+.pane-hdr-lbl{font-size:9.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--t4)}
+.pane-live{width:6px;height:6px;border-radius:50%;background:var(--t4);transition:all .3s}
+.pane-live.on{background:var(--grn);box-shadow:var(--glow-grn)}
+.pane-fill{flex:1}
+.vdiv{background:var(--b1)}
+.code{flex:1;overflow:auto;background:var(--bg);display:flex;position:relative}
+.gutter{flex-shrink:0;width:52px;background:rgba(7,14,28,.8);backdrop-filter:blur(8px);border-right:1px solid var(--b0);font-size:13px;font-family:var(--mono);line-height:1.72;color:var(--t4);text-align:right;padding:13px 8px;user-select:none;white-space:pre;overflow:hidden}
+.code-body{flex:1;padding:13px 18px;font-size:13px;font-family:var(--mono);line-height:1.72;white-space:pre;color:var(--t1);outline:none;tab-size:4;overflow:auto}
+.code-body[contenteditable]:focus{outline:none}
+
+/* Find bar */
+#find-bar{
+  display:none;position:absolute;right:12px;top:4px;z-index:50;
+  background:var(--glass2);border:1px solid var(--b3);border-radius:8px;
+  backdrop-filter:blur(16px);padding:5px 8px;display:none;align-items:center;gap:6px;
+  box-shadow:0 4px 20px rgba(0,0,0,.4)
+}
+#find-bar.show{display:flex}
+#find-in{background:rgba(14,28,52,.8);border:1px solid var(--b2);border-radius:6px;color:var(--t1);padding:4px 8px;font-size:12px;font-family:inherit;width:200px}
+#find-in:focus{outline:none;border-color:var(--acc)}
+.find-cnt{font-size:10.5px;color:var(--t3);white-space:nowrap}
+.find-hit{background:rgba(255,170,40,.25);border-radius:2px}
+.find-cur{background:rgba(255,170,40,.55);border-radius:2px}
+
+/* Diff view */
+#v-diff{flex:1;display:none;overflow:hidden;flex-direction:column}
+.diff-pane{flex:1;overflow:auto;background:var(--bg);font-family:var(--mono);font-size:13px;line-height:1.72;padding:0}
+.dl{display:flex;padding:0 0;white-space:pre}
+.dl-num{width:52px;padding:0 8px;text-align:right;font-size:10.5px;color:var(--t4);background:rgba(7,14,28,.8);border-right:1px solid var(--b0);flex-shrink:0;user-select:none;line-height:1.72}
+.dl-code{padding:0 18px;flex:1;overflow:hidden}
+.dl.same .dl-code{color:var(--t2)}
+.dl.add{background:rgba(0,229,160,.06)}.dl.add .dl-code{color:#c3f0da}.dl.add .dl-num{color:var(--grn)}
+.dl.del{background:rgba(255,74,90,.06)}.dl.del .dl-code{color:#f5b3bb;text-decoration:line-through}.dl.del .dl-num{color:var(--red)}
+
+/* Syntax tokens */
+.kw{color:#4da8ff}.ty{color:#4dd6bc}.st{color:#f0a862}
+.nu{color:#b5d877}.cm{color:#4a7a52;font-style:italic}
+.fn{color:#ffcc44}.an{color:#9ec8f0}.op{color:#c0c8e8}
+
+/* ── Right panel ── */
+#right{
+  width:0;flex-shrink:0;background:var(--glass);backdrop-filter:blur(24px);
+  border-left:1px solid var(--b1);display:flex;flex-direction:column;overflow:hidden;
+  transition:width .2s cubic-bezier(.4,0,.2,1)
+}
+#right.open{width:var(--right-w)}
+.rp-tabs{display:flex;border-bottom:1px solid var(--b1);flex-shrink:0}
+.rpt{
+  flex:1;padding:8px 0;font-size:10.5px;font-weight:600;
+  text-align:center;cursor:pointer;color:var(--t3);
+  border:none;background:transparent;border-bottom:2px solid transparent;
+  transition:all .12s;font-family:inherit
+}
+.rpt.on{color:var(--acc2);border-bottom-color:var(--acc)}
+.rpt:hover:not(.on){background:rgba(42,127,255,.06);color:var(--t2)}
+.rpseg{display:none;flex:1;flex-direction:column;overflow:hidden}
+.rpseg.on{display:flex}
+
+/* Info panel */
+.info-scroll{flex:1;overflow-y:auto;padding:10px}
+.info-sec-hdr{
+  font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--t4);margin:10px 0 6px;display:flex;align-items:center;gap:5px
+}
+.info-sec-hdr::after{content:'';flex:1;height:1px;background:var(--b1)}
+.irow{display:flex;gap:6px;padding:4px 0;border-bottom:.5px solid var(--b0);font-size:12px}
+.irow:last-child{border-bottom:none}
+.ik{color:var(--t3);width:92px;flex-shrink:0;font-size:11px}
+.iv{color:var(--t1);font-family:var(--mono);font-size:12px;word-break:break-all;flex:1}
+.iv.acc{color:var(--acc2)}.iv.grn{color:var(--grn)}.iv.amb{color:var(--amb)}.iv.red{color:var(--red)}
+
+/* Confidence arc */
+.conf-arc{display:flex;align-items:center;gap:12px;padding:8px 10px;background:var(--bg2);border-radius:8px;margin-bottom:8px;border:1px solid var(--b1)}
+.conf-num{font-size:24px;font-weight:800;min-width:48px}
+.conf-num.high{color:var(--grn)}.conf-num.mid{color:var(--amb)}.conf-num.low{color:var(--red)}
+.conf-bar-wrap{flex:1}
+.conf-bar-bg{height:6px;background:var(--bg3);border-radius:3px;overflow:hidden}
+.conf-bar-fill{height:100%;border-radius:3px;transition:width .4s cubic-bezier(.4,0,.2,1)}
+.conf-lbl{font-size:10px;color:var(--t3);margin-top:3px}
+
+/* Validation issues */
+.val-item{
+  padding:6px 10px;border-bottom:.5px solid var(--b0);font-size:11.5px;
+  display:flex;gap:6px;align-items:flex-start
+}
+.val-icon{flex-shrink:0;font-size:11px;margin-top:1px}
+.val-msg{flex:1;color:var(--t2);line-height:1.5}
+.val-cnt{font-size:10px;color:var(--t4);flex-shrink:0}
+
+/* Changes */
+.diff-entry{padding:6px 10px;border-bottom:.5px solid var(--b0);font-size:12px}
+.diff-note{color:var(--t2);display:flex;gap:6px}
+.diff-arr{color:var(--amb);flex-shrink:0}
+.diff-pass{font-size:9.5px;color:var(--t4);margin-left:auto}
+
+/* AI */
+.ai-ctx{padding:7px 10px;border-bottom:1px solid var(--b0);display:flex;align-items:center;gap:6px;font-size:11px;color:var(--t3);flex-shrink:0}
+.ai-chip{background:var(--acc-g);color:var(--acc2);border:1px solid var(--acc-b);padding:2px 7px;border-radius:99px;font-size:9.5px;font-weight:700}
+.ai-msgs{flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:7px}
+.amsg{padding:9px 11px;border-radius:8px;font-size:13px;line-height:1.65;word-break:break-word}
+.amsg.u{background:var(--acc-g);border:1px solid var(--acc-b);align-self:flex-end;max-width:96%}
+.amsg.a{background:var(--glass2);border:1px solid var(--b1)}
+.ai-iz{padding:8px;border-top:1px solid var(--b1);display:flex;gap:5px;flex-shrink:0}
+.ai-in{
+  flex:1;background:rgba(14,28,52,.8);border:1px solid var(--b1);border-radius:7px;
+  color:var(--t1);padding:7px 10px;font-size:13px;font-family:inherit;resize:none;height:56px;line-height:1.5;
+  transition:border-color .15s;backdrop-filter:blur(8px)
+}
+.ai-in:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(42,127,255,.12)}
+.ai-in::placeholder{color:var(--t4)}
+
+/* ── Log ── */
+#log{
+  height:var(--log-h);flex-shrink:0;background:var(--glass);backdrop-filter:blur(16px);
+  border-top:1px solid var(--b1);display:flex;flex-direction:column
+}
+.log-hdr{height:26px;border-bottom:1px solid var(--b0);display:flex;align-items:center;padding:0 10px;gap:8px;flex-shrink:0}
+.log-lbl{font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--t4);flex:1}
+.log-body{flex:1;overflow-y:auto;padding:2px 0}
+.ll{display:flex;gap:10px;padding:2px 10px;font-size:12px;font-family:var(--mono);line-height:1.55}
+.lt{color:var(--t4);flex-shrink:0;font-size:10.5px;min-width:56px}
+.lm{color:var(--t2);word-break:break-word}
+.lm.ok{color:var(--grn)}.lm.err{color:var(--red)}.lm.warn{color:var(--amb)}
+.lm.info{color:var(--cyn)}.lm.acc{color:var(--acc2)}
+
+/* Log filter chips */
+.log-filter{display:flex;gap:4px;-webkit-app-region:no-drag}
+.lfc{
+  padding:2px 7px;font-size:9px;font-weight:700;letter-spacing:.05em;
+  border-radius:99px;cursor:pointer;border:1px solid transparent;transition:all .12s;
+  background:rgba(5,10,20,.6);color:var(--t4)
+}
+.lfc.on{color:#fff}
+.lfc[data-f=ok].on{background:rgba(0,229,160,.2);border-color:rgba(0,229,160,.3);color:var(--grn)}
+.lfc[data-f=err].on{background:rgba(255,74,90,.2);border-color:rgba(255,74,90,.3);color:var(--red)}
+.lfc[data-f=warn].on{background:rgba(255,170,40,.2);border-color:rgba(255,170,40,.3);color:var(--amb)}
+
+/* Spinner */
+.spin{width:12px;height:12px;border:2px solid rgba(42,127,255,.2);border-top-color:var(--acc);border-radius:50%;animation:spin .65s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Status bar ── */
+#sbar{
+  height:24px;background:linear-gradient(90deg,rgba(42,127,255,.9),rgba(0,85,204,.9));
+  display:flex;align-items:center;padding:0 14px;gap:14px;flex-shrink:0;
+  box-shadow:0 -2px 12px rgba(42,127,255,.2)
+}
+.si{font-size:10.5px;color:rgba(255,255,255,.75);white-space:nowrap;display:flex;align-items:center;gap:4px}
+.si strong{color:#fff;font-weight:600}
+.sdiv2{width:1px;height:12px;background:rgba(255,255,255,.2)}
+.kbd{font-size:9.5px;background:rgba(255,255,255,.15);border-radius:3px;padding:1px 5px;font-family:var(--mono);color:rgba(255,255,255,.8)}
+
+/* Health bar in statusbar */
+#health-bar{height:4px;border-radius:2px;width:60px;background:rgba(255,255,255,.15);overflow:hidden;display:inline-block;vertical-align:middle;margin-left:4px}
+#health-fill{height:100%;border-radius:2px;background:var(--grn);transition:width .4s,background .3s}
+
+/* 26.x warning */
+#warn-banner{background:var(--amb-g);border:1px solid rgba(255,170,40,.3);border-radius:8px;margin:8px;padding:8px 10px;font-size:11.5px;color:var(--amb);display:none;line-height:1.5;flex-shrink:0}
+#warn-banner.show{display:block}
+
+/* Tooltip */
+[data-tip]{position:relative}
+[data-tip]:hover::after{
+  content:attr(data-tip);position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);
+  background:rgba(7,14,28,.95);color:var(--t1);font-size:11px;padding:5px 10px;border-radius:7px;
+  white-space:nowrap;pointer-events:none;z-index:999;
+  border:1px solid var(--b2);backdrop-filter:blur(12px)
+}
+
+/* Stats overlay */
+#stats-modal{
+  display:none;position:fixed;inset:0;z-index:200;
+  background:rgba(5,10,20,.85);backdrop-filter:blur(12px);
+  align-items:center;justify-content:center
+}
+#stats-modal.show{display:flex}
+.stats-box{
+  background:var(--bg2);border:1px solid var(--b3);border-radius:16px;
+  padding:24px;width:480px;max-width:90vw;box-shadow:0 24px 80px rgba(0,0,0,.6)
+}
+.stats-title{font-size:16px;font-weight:700;color:var(--t1);margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat-card{
+  background:var(--glass);border:1px solid var(--b1);border-radius:10px;
+  padding:12px;text-align:center
+}
+.stat-val{font-size:26px;font-weight:800;line-height:1}
+.stat-lbl{font-size:10.5px;color:var(--t3);margin-top:4px;letter-spacing:.04em}
+.stats-table{margin-top:12px;font-size:11.5px}
+.st-row{display:flex;gap:8px;padding:5px 0;border-bottom:.5px solid var(--b0)}
+.st-row:last-child{border-bottom:none}
+.st-name{flex:1;color:var(--t2)}
+.st-conf-bar{width:80px;height:5px;background:var(--bg3);border-radius:3px;overflow:hidden;align-self:center}
+.st-conf-fill{height:100%;border-radius:3px}
+.st-pct{width:36px;text-align:right;font-family:var(--mono);font-size:11px;color:var(--t1)}
+
+/* Resizable sidebar handle */
+#sb-resize{width:4px;height:100%;cursor:col-resize;position:absolute;right:-2px;top:0;z-index:10;background:transparent}
+#sb-resize:hover,#sb-resize.dragging{background:var(--acc-b)}
+</style>
+</head>
+<body>
+
+<canvas id="bg-canvas"></canvas>
+
+<div id="app">
+<!-- Titlebar -->
+<div id="titlebar">
+  <div class="win-btns" id="win-btns" style="display:none">
+    <button class="wbtn wbtn-close" onclick="window.mp?.winClose()" title="Close"></button>
+    <button class="wbtn wbtn-min" onclick="window.mp?.winMin()" title="Minimize"></button>
+    <button class="wbtn wbtn-max" onclick="window.mp?.winMax()" title="Maximize"></button>
+  </div>
+  <div class="tb-logo">
+    <div class="tb-gem"><div class="tb-gem-inner"><span class="tb-gem-text">MP</span></div></div>
+    <span class="tb-name">MC Porter</span>
+    <span class="tb-ver">v5</span>
+  </div>
+  <span style="width:1px;height:16px;background:var(--b1);margin:0 4px"></span>
+  <span id="tb-file" style="font-size:11px;color:var(--t3);font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px;flex:1">No project loaded</span>
+  <div class="tb-sep"></div>
+  <div class="tb-stat" id="tbstat">
+    <div class="sdot" id="sdot"></div>
+    <span id="stxt">Ready</span>
+  </div>
+</div>
+
+<div id="shell">
+<!-- Sidebar -->
+<div id="sidebar">
+  <div id="sb-resize"></div>
+
+  <!-- JAR drop -->
+  <div class="sb-sec">
+    <div class="sb-cap">Project</div>
+    <div class="drop-zone" id="drop-zone" onclick="pickFiles()">
+      <div class="dz-icon">📂</div>
+      <div style="font-size:12px;color:var(--t2)">Drop source folder or files</div>
+      <div style="font-size:10px;color:var(--t4);margin-top:2px">.java · .kt · .gradle · folders</div>
+    </div>
+    <div id="drop-meta" class="jar-meta" style="display:none"></div>
+  </div>
+
+  <!-- Version -->
+  <div class="sb-sec">
+    <div class="sb-cap">Version</div>
+    <div class="ver-grid">
+      <div class="field" style="margin:0">
+        <div class="field-lbl">From</div>
+        <div class="sel-wrap"><select id="src-ver" onchange="onVerChange()"></select></div>
+      </div>
+      <div class="ver-arr">→</div>
+      <div class="field" style="margin:0">
+        <div class="field-lbl">To</div>
+        <div class="sel-wrap"><select id="tgt-ver" onchange="onVerChange()"></select></div>
+      </div>
+    </div>
+    <div class="det-row" id="det-ver"></div>
+    <div class="g2" style="margin-top:7px">
+      <div class="field" style="margin:0">
+        <div class="field-lbl">Loader</div>
+        <div class="sel-wrap"><select id="loader"><option>Fabric</option><option>Forge</option><option>NeoForge</option><option>Vanilla</option></select></div>
+      </div>
+      <div class="field" style="margin:0">
+        <div class="field-lbl">Mappings</div>
+        <div class="sel-wrap"><select id="mapping"><option>Yarn</option><option>MojMap</option><option>Searge</option><option>Intermediary</option></select></div>
+      </div>
+    </div>
+    <div class="det-row" id="det-map"></div>
+  </div>
+
+  <!-- Mode -->
+  <div class="sb-sec">
+    <div class="sb-cap">Port mode</div>
+    <div class="pills" style="margin-bottom:8px">
+      <button class="pill on" id="p-off" onclick="setMode('offline')">⚡ Offline</button>
+      <button class="pill" id="p-ai" onclick="setMode('claude')">✦ Claude AI</button>
+    </div>
+    <div id="api-block" style="display:none">
+      <div class="field-lbl" style="margin-bottom:4px">API Key</div>
+      <div class="api-row">
+        <input class="api-inp" type="password" id="api-key" placeholder="sk-ant-api03-..."/>
+        <button class="btn btn-xs" onclick="saveKey()">Save</button>
+      </div>
+    </div>
+    <div id="mode-note" style="font-size:10px;color:var(--t4);line-height:1.5">
+      Instant remap via baked-in mapping tables. Multi-pass + mixin engine.
+    </div>
+  </div>
+
+  <!-- File tree -->
+  <div class="tree-hdr">
+    <span style="font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--t4)">Files <span id="fcnt" style="color:var(--t3)"></span></span>
+    <div style="display:flex;gap:3px">
+      <button class="btn btn-xs" onclick="showStats()" data-tip="Project stats">Stats</button>
+      <button class="btn btn-xs" onclick="pickFiles()" data-tip="Add files">Add</button>
+      <button class="btn btn-xs" onclick="clearAll()" data-tip="Clear project">Clear</button>
+    </div>
+  </div>
+  <div class="tree-filter"><input type="text" id="tree-filter" placeholder="Filter files..." oninput="filterTree(this.value)"/></div>
+  <div id="file-tree"></div>
+</div><!-- /sidebar -->
+
+<!-- Main -->
+<div id="main">
+  <div id="pbar"><div id="pfill"></div></div>
+
+  <!-- Toolbar -->
+  <div id="ctb">
+    <span class="cpath" id="cpath">Select a file to view</span>
+    <div class="tb-sep"></div>
+    <div class="vseg">
+      <button class="vb on" id="vb-dc" onclick="setView('dc')">Source</button>
+      <button class="vb" id="vb-diff" onclick="setView('diff')">Diff</button>
+      <button class="vb" id="vb-asm" onclick="setView('asm')">Bytecode</button>
+    </div>
+    <div class="ctb-div"></div>
+    <button class="btn btn-xs" id="btn-port" onclick="portActive()">
+      <svg viewBox="0 0 24 24"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg>Port file
+    </button>
+    <button class="btn btn-xs btn-acc" id="btn-all" onclick="portAll()">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 8 16 12 12 16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Port all
+    </button>
+    <button class="btn btn-xs btn-grn" id="btn-exp" onclick="exportAll()" style="display:none">
+      <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Export
+    </button>
+    <div class="ctb-div"></div>
+    <button class="btn btn-icon btn-xs" onclick="toggleFind()" data-tip="Find in file (Ctrl+F)">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    </button>
+    <button class="btn btn-icon btn-xs" onclick="toggleRight('ai')" data-tip="AI assistant">
+      <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+    </button>
+    <button class="btn btn-icon btn-xs" onclick="toggleRight('info')" data-tip="File info & confidence">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+    </button>
+    <button class="btn btn-icon btn-xs" onclick="toggleRight('changes')" data-tip="Port changes">
+      <svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+    </button>
+    <div class="spin" id="spin" style="display:none"></div>
+  </div>
+
+  <div id="warn-banner"></div>
+
+  <!-- Empty state -->
+  <div id="dropzone">
+    <div class="dz-center">
+      <div class="dz-diamond">
+        <div class="dz-diamond-inner"><span class="dz-diamond-icon">📦</span></div>
+      </div>
+      <div class="dz-title">MC Porter v5</div>
+      <div class="dz-sub">Drop your Minecraft mod source, pick your target version, and port instantly with confidence scoring, mixin engine, validation, and diff view.</div>
+      <div class="dz-exts">
+        <span class="ext">.java</span><span class="ext">.kt</span>
+        <span class="ext">.gradle</span><span class="ext">.toml</span>
+        <span class="ext">full folders</span>
+      </div>
+      <button class="btn btn-acc" onclick="pickFiles()">
+        <svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+        Open project
+      </button>
+    </div>
+  </div>
+
+  <!-- Editor -->
+  <div id="editor-wrap">
+    <div id="tabbar"><div id="tabs" style="display:flex;align-items:stretch;flex:1;overflow-x:auto"></div></div>
+    <div style="flex:1;display:flex;overflow:hidden;min-height:0">
+      <div style="flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative">
+
+        <!-- Find bar -->
+        <div id="find-bar">
+          <input id="find-in" type="text" placeholder="Find in file..." oninput="doFind(this.value)" onkeydown="findKey(event)"/>
+          <span class="find-cnt" id="find-cnt"></span>
+          <button class="btn btn-xs" onclick="findNext(-1)">↑</button>
+          <button class="btn btn-xs" onclick="findNext(1)">↓</button>
+          <button class="btn btn-xs" onclick="closeFind()">✕</button>
+        </div>
+
+        <!-- Source view -->
+        <div id="v-dc" style="flex:1;display:flex;overflow:hidden">
+          <div class="split">
+            <div class="pane">
+              <div class="pane-hdr">
+                <div class="pane-live" id="orig-live"></div>
+                <span class="pane-hdr-lbl">Original</span>
+                <div class="pane-fill"></div>
+                <span id="orig-lines" style="font-size:9.5px;color:var(--t4)"></span>
+              </div>
+              <div class="code" id="orig-code">
+                <div class="gutter" id="orig-gtr"></div>
+                <div class="code-body" id="orig-body"></div>
+              </div>
+            </div>
+            <div class="vdiv"></div>
+            <div class="pane">
+              <div class="pane-hdr">
+                <div class="pane-live" id="out-live"></div>
+                <span class="pane-hdr-lbl">Ported output</span>
+                <span id="out-tag" style="font-size:9.5px;color:var(--t3);margin-left:4px"></span>
+                <div class="pane-fill"></div>
+                <button class="btn btn-xs" id="btn-copy" onclick="copyOut()" style="display:none">Copy</button>
+              </div>
+              <div class="code" id="out-code">
+                <div class="gutter" id="out-gtr"></div>
+                <div class="code-body" id="out-body" contenteditable="true" spellcheck="false" oninput="onOutEdit()"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Diff view -->
+        <div id="v-diff" style="flex:1;display:none;overflow:hidden;flex-direction:column">
+          <div class="pane-hdr">
+            <span class="pane-hdr-lbl">Line diff</span>
+            <div class="pane-fill"></div>
+            <span id="diff-summary" style="font-size:9.5px;color:var(--t3)"></span>
+          </div>
+          <div class="diff-pane" id="diff-lines"></div>
+        </div>
+
+        <!-- Bytecode placeholder -->
+        <div id="v-asm" style="flex:1;display:none;align-items:center;justify-content:center;background:var(--bg);color:var(--t4);font-size:13px">
+          Port a file first to view bytecode analysis
+        </div>
+      </div>
+
+      <!-- Right panel -->
+      <div id="right">
+        <div class="rp-tabs">
+          <button class="rpt on" id="rpt-ai" onclick="rpTab('ai')">AI</button>
+          <button class="rpt" id="rpt-info" onclick="rpTab('info')">Info</button>
+          <button class="rpt" id="rpt-changes" onclick="rpTab('changes')">Changes</button>
+        </div>
+        <div class="rpseg on" id="rps-ai">
+          <div class="ai-ctx">
+            Context: <span class="ai-chip" id="ai-chip">none</span>
+            <div style="flex:1"></div>
+            <button class="btn btn-xs" onclick="clearAI()">Clear</button>
+          </div>
+          <div class="ai-msgs" id="ai-msgs"></div>
+          <div class="ai-iz">
+            <textarea class="ai-in" id="ai-in" placeholder="Ask about this file, request changes, explain API changes..." onkeydown="aiKey(event)"></textarea>
+            <button class="btn btn-acc btn-icon" onclick="sendAI()">
+              <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="rpseg" id="rps-info">
+          <div class="info-scroll" id="info-body"><div style="color:var(--t4);font-size:12px;padding:4px 0">Load a file to see info</div></div>
+        </div>
+        <div class="rpseg" id="rps-changes">
+          <div class="info-scroll" id="changes-body"><div style="color:var(--t4);font-size:12px;padding:4px 0">Port a file to see changes</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Log -->
+  <div id="log">
+    <div class="log-hdr">
+      <span class="log-lbl">Output log</span>
+      <div class="log-filter">
+        <span class="lfc" data-f="ok" onclick="toggleLogFilter(this)">OK</span>
+        <span class="lfc" data-f="warn" onclick="toggleLogFilter(this)">WARN</span>
+        <span class="lfc" data-f="err" onclick="toggleLogFilter(this)">ERR</span>
+      </div>
+      <div class="spin" id="spin2" style="display:none"></div>
+      <div style="flex:1"></div>
+      <button class="btn btn-xs" onclick="G('log-body').innerHTML='';logEntries=[]">Clear</button>
+    </div>
+    <div class="log-body" id="log-body"></div>
+  </div>
+</div><!-- /main -->
+</div><!-- /shell -->
+
+<!-- Status bar -->
+<div id="sbar">
+  <div class="si"><strong id="sb-ver">—</strong></div>
+  <div class="sdiv2"></div>
+  <div class="si">Files: <strong id="sb-files">0</strong></div>
+  <div class="sdiv2"></div>
+  <div class="si">Ported: <strong id="sb-ported">0</strong></div>
+  <div class="sdiv2"></div>
+  <div class="si">Mode: <strong id="sb-mode">Offline</strong></div>
+  <div class="sdiv2"></div>
+  <div class="si">Health: <span id="health-bar"><span id="health-fill" style="width:0%"></span></span></div>
+  <div style="flex:1"></div>
+  <div class="si"><span class="kbd">Ctrl+O</span> open &nbsp; <span class="kbd">Ctrl+Enter</span> port all &nbsp; <span class="kbd">Ctrl+F</span> find &nbsp; <span class="kbd">Ctrl+S</span> save</div>
+</div>
+</div><!-- /app -->
+
+<!-- Stats modal -->
+<div id="stats-modal" onclick="if(event.target===this)hideStats()">
+  <div class="stats-box">
+    <div class="stats-title">
+      <svg style="width:18px;height:18px;stroke:var(--acc2);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      Project Statistics
+      <div style="flex:1"></div>
+      <button class="btn btn-xs" onclick="hideStats()">Close</button>
+    </div>
+    <div class="stats-grid" id="stats-grid"></div>
+    <div class="stats-table" id="stats-table"></div>
+  </div>
+</div>
+
+<script src="mappings.js"></script>
+<script>
+// ── State ─────────────────────────────────────────────────────────────────────
+let files=[], openTabs=[], activeTab=-1, portMode='offline', busy=false;
+let aiHistory=[], rightOpen=null, treeFilter='', logEntries=[], logFilters=new Set();
+let findMatches=[], findIdx=0;
+const G=id=>document.getElementById(id);
+const esc=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+addEventListener('DOMContentLoaded',()=>{
+  buildVersionSelects();
+  const k=localStorage.getItem('mp-key'); if(k) G('api-key').value=k;
+  if(window.mp?.platform()!=='darwin'&&window.mp?.platform()!=='win32') G('win-btns').style.display='flex';
+
+  document.addEventListener('dragover',e=>e.preventDefault());
+  document.addEventListener('dragleave',e=>{if(!e.relatedTarget)G('drop-zone').classList.remove('over')});
+  document.addEventListener('dragenter',()=>G('drop-zone').classList.add('over'));
+  document.addEventListener('drop',async e=>{
+    e.preventDefault(); G('drop-zone').classList.remove('over');
+    const paths=Array.from(e.dataTransfer.files).map(f=>f.path).filter(Boolean);
+    if(paths.length) await loadPaths(paths);
+    else log('No file paths in drop — use Add button','warn');
+  });
+  document.addEventListener('keydown',e=>{
+    if((e.ctrlKey||e.metaKey)&&e.key==='o'){e.preventDefault();pickFiles()}
+    if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();portAll()}
+    if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();saveActive()}
+    if((e.ctrlKey||e.metaKey)&&e.key==='f'){e.preventDefault();toggleFind()}
+    if(e.key==='Escape'){closeFind();hideStats()}
+  });
+
+  setStatus('','Ready');setMode('offline');
+  log('MC Porter v5 — multi-pass engine, mixin support, confidence scoring, diff view','acc');
+  initBgCanvas();
+  initSidebarResize();
+});
+
+function buildVersionSelects(){
+  const vs=[...VERSIONS].reverse();
+  ['src-ver','tgt-ver'].forEach(id=>{
+    const s=G(id); vs.forEach(v=>s.add(new Option(v,v)));
+  });
+  G('src-ver').value='1.21.4'; G('tgt-ver').value='1.21.8'; updateSB();
+}
+
+// ── Background canvas ─────────────────────────────────────────────────────────
+function initBgCanvas(){
+  const canvas=G('bg-canvas');
+  const ctx=canvas.getContext('2d');
+  let W=0,H=0,particles=[];
+  const resize=()=>{W=canvas.width=innerWidth;H=canvas.height=innerHeight};
+  resize(); addEventListener('resize',resize);
+  let t=0;
+  function frame(){
+    ctx.clearRect(0,0,W,H);
+    t+=0.003;
+    // Grid
+    ctx.strokeStyle='rgba(42,127,255,0.035)';ctx.lineWidth=1;
+    const step=60;
+    for(let x=0;x<W;x+=step){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}
+    for(let y=0;y<H;y+=step){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+    // Gradient pulse
+    const g=ctx.createRadialGradient(W*.5,H*.6,0,W*.5,H*.6,W*.45);
+    g.addColorStop(0,`rgba(42,127,255,${0.03+0.015*Math.sin(t)})`);
+    g.addColorStop(1,'rgba(42,127,255,0)');
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    // Particles
+    ctx.fillStyle='rgba(42,127,255,0.45)';
+    particles.forEach(p=>{
+      const a=p.r*(p.life/p.maxLife);
+      ctx.globalAlpha=a;
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();
+      p.x+=p.vx;p.y+=p.vy;p.life--;
+      if(p.life<=0)Object.assign(p,newParticle());
+    });
+    ctx.globalAlpha=1;
+    requestAnimationFrame(frame);
+  }
+  const newParticle=()=>({x:Math.random()*W,y:Math.random()*H,r:Math.random()*.9+.2,vx:(Math.random()-.5)*.12,vy:(Math.random()-.5)*.12,life:Math.random()*500+200,maxLife:700});
+  particles=Array.from({length:55},newParticle);
+  frame();
+}
+
+// ── Sidebar resize ─────────────────────────────────────────────────────────────
+function initSidebarResize(){
+  const handle=G('sb-resize');
+  const sidebar=G('sidebar');
+  let dragging=false, startX=0, startW=0;
+  handle.addEventListener('mousedown',e=>{
+    dragging=true;startX=e.clientX;startW=sidebar.offsetWidth;
+    handle.classList.add('dragging');e.preventDefault();
+  });
+  document.addEventListener('mousemove',e=>{
+    if(!dragging)return;
+    const w=Math.max(200,Math.min(420,startW+(e.clientX-startX)));
+    sidebar.style.width=w+'px';
+  });
+  document.addEventListener('mouseup',()=>{dragging=false;handle.classList.remove('dragging')});
+}
+
+// ── File loading ──────────────────────────────────────────────────────────────
+async function pickFiles(){
+  const loaded=await window.mp?.pickFiles();
+  if(loaded?.length) ingest(loaded);
+}
+async function loadPaths(paths){
+  setStatus('busy','Reading...');
+  const loaded=await window.mp?.readPaths(paths);
+  ingest(loaded||[]);
+}
+function ingest(loaded){
+  let added=0;
+  for(const f of loaded){
+    if(files.find(x=>x.path===f.path))continue;
+    files.push({...f,type:classifyFile(f.name,f.content),ported:false,portedContent:'',error:false,changes:[],validationIssues:[],confidence:null});
+    added++;
+  }
+  if(!added){log('No new files','warn');return}
+  G('dropzone').style.display='none';G('editor-wrap').style.display='flex';
+  G('tb-file').textContent=`${files.length} file(s) loaded`;
+  autoDetect(loaded);renderTree();updateSB();
+  if(openTabs.length===0) openFile(files.length-added);
+  log(`Loaded ${added} file(s) — total ${files.length}`,'ok');
+  setStatus('','Ready');
+}
+
+function autoDetect(loaded){
+  const ordered=[...loaded].sort((a,b)=>/gradle/i.test(a.name)?-1:1);
+  for(const f of ordered){
+    const dv=detectVersion(f.content), dm=detectMappings(f.content), dl=detectLoader(f.content);
+    if(dv){G('src-ver').value=dv;showChip('det-ver',`Detected: ${dv}`,'grn')}
+    if(dm){G('mapping').value=dm.split(' ')[0];showChip('det-map',`Detected: ${dm}`,'acc')}
+    if(dl)G('loader').value=dl;
+    if(dv||dm)break;
+  }
+  updateSB();
+}
+
+function showChip(id,txt,type){
+  G(id).innerHTML=`<span class="chip chip-${type}">${esc(txt)}</span>`;
+  setTimeout(()=>{const e=G(id);if(e)e.innerHTML=''},5000);
+}
+
+function onVerChange(){
+  const t=G('tgt-ver').value;
+  const is26=t.startsWith('26.');
+  const banner=G('warn-banner');
+  if(is26){
+    banner.className='show';
+    banner.innerHTML='<strong>26.x migration:</strong> Game is fully unobfuscated. Yarn discontinued. Java 25 required. ResourceLocation → Identifier. No remapJar. Use Claude AI mode for best results.';
+  } else banner.className='';
+  updateSB();
+}
+
+// ── File tree ─────────────────────────────────────────────────────────────────
+const BADGE={java:'JV',kt:'KT',gradle:'GR',mixin:'MX',module:'MO',render:'UI',event:'EV',network:'NW',command:'CM',config:'CF',toml:'TM',json:'JS',util:'UT',other:'??'};
+function filterTree(v){treeFilter=v.toLowerCase();renderTree()}
+
+function confClass(score){return score>=75?'high':score>=40?'mid':'low'}
+
+function renderTree(){
+  const tree=G('file-tree');
+  G('fcnt').textContent=files.length?`(${files.length})`:'';
+  const vis=treeFilter?files.filter(f=>f.name.toLowerCase().includes(treeFilter)||f.type.includes(treeFilter)):files;
+  if(!vis.length){
+    tree.innerHTML=`<div style="padding:12px;font-size:11.5px;color:var(--t4)">${treeFilter?'No matches':'No files loaded'}</div>`;
+    return;
+  }
+  const groups={};
+  files.forEach((f,i)=>{
+    if(treeFilter&&!f.name.toLowerCase().includes(treeFilter)&&!f.type.includes(treeFilter))return;
+    const parts=(f.rel||f.name).split(/[\\/]/);
+    const folder=parts.length>1?parts.slice(0,-1).join('/'):'\x00root';
+    (groups[folder]=groups[folder]||[]).push({f,i});
+  });
+  let html='';
+  for(const[folder,items] of Object.entries(groups)){
+    if(folder!=='\x00root')
+      html+=`<div class="folder-hdr open" onclick="this.classList.toggle('open')"><span class="folder-arr">&#9658;</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px">${esc(folder)}</span><span style="font-size:9px;color:var(--t4);background:var(--bg3);padding:1px 5px;border-radius:3px">${items.length}</span></div><div class="folder-children">`;
+    for(const{f,i} of items){
+      const sel=openTabs[activeTab]===i;
+      const st=f.ported?'ok':f.error?'err':'';
+      const confBadge=f.confidence!=null?`<span class="fi-conf ${confClass(f.confidence)}">${f.confidence}%</span>`:'';
+      html+=`<div class="fi${sel?' sel':''}" onclick="openFile(${i})" title="${esc(f.path||'')}">
+        <div class="fi-badge t-${f.type}">${BADGE[f.type]||'??'}</div>
+        <span class="fi-name">${esc(f.name)}</span>
+        ${confBadge}
+        <div class="fi-dot ${st}" id="fd-${i}"></div>
+      </div>`;
+    }
+    if(folder!=='\x00root')html+='</div>';
+  }
+  tree.innerHTML=html;
+}
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+const TYPE_COL={java:'#1a5ccc',kt:'#7c3aed',gradle:'#076d4f',mixin:'#7c2d9e',module:'#c45400',render:'#9d174d',event:'#065e94',network:'#065f46',other:'#2a3448'};
+function openFile(fi){
+  if(!openTabs.includes(fi))openTabs.push(fi);
+  activeTab=openTabs.indexOf(fi);
+  renderTabs();renderTree();showFile(fi);
+}
+function renderTabs(){
+  G('tabs').innerHTML=openTabs.map((fi,ti)=>{
+    const f=files[fi],on=ti===activeTab;
+    return`<div class="tab${on?' on':''}" onclick="switchTab(${ti})">
+      <div class="tab-col" style="background:${TYPE_COL[f.type]||'#2a3448'}"></div>
+      ${esc(f.name)}
+      ${f.confidence!=null?`<span style="font-size:9px;color:${f.confidence>=75?'var(--grn)':f.confidence>=40?'var(--amb)':'var(--red)'}">${f.confidence}%</span>`:''}
+      <span class="tab-x" onclick="closeTab(event,${ti})">&#215;</span>
+    </div>`;
+  }).join('');
+}
+function switchTab(ti){activeTab=ti;renderTabs();renderTree();showFile(openTabs[ti])}
+function closeTab(e,ti){
+  e.stopPropagation();openTabs.splice(ti,1);
+  if(activeTab>=openTabs.length)activeTab=openTabs.length-1;
+  if(!openTabs.length){G('orig-body').textContent='';G('out-body').textContent='';G('cpath').textContent='Select a file'}
+  else showFile(openTabs[activeTab]);
+  renderTabs();renderTree();
+}
+function showFile(fi){
+  const f=files[fi];
+  G('cpath').textContent=f.rel||f.name;
+  setCode('orig',f.content);
+  if(f.ported){
+    setCode('out',f.portedContent);
+    G('out-live').classList.add('on');
+    G('out-tag').textContent='ported ✓';
+    G('btn-copy').style.display='';
+    renderLineDiff(f.content,f.portedContent);
+  } else {
+    setCode('out','Not yet ported');
+    G('out-live').classList.remove('on');
+    G('out-tag').textContent='';
+    G('btn-copy').style.display='none';
+    G('diff-lines').innerHTML='<div style="padding:16px;color:var(--t4);font-size:12px">Port the file to see diff</div>';
+    G('diff-summary').textContent='';
+  }
+  renderFileInfo(f);
+  renderChanges(f.changes||[], f.validationIssues||[]);
+  aiHistory=[];
+  G('ai-chip').textContent=f.name;
+}
+
+// ── Code display ──────────────────────────────────────────────────────────────
+function setCode(side,text){
+  const lines=text.split('\n');
+  G(`${side}-gtr`).textContent=lines.map((_,i)=>String(i+1).padStart(4)).join('\n');
+  G(`${side}-body`).innerHTML=hlJava(text);
+  const lbl=side==='orig'?'orig-lines':'out-tag';
+  if(side==='orig')G('orig-lines').textContent=`${lines.length} lines`;
+}
+
+function hlJava(src){
+  const KW=/\b(package|import|public|private|protected|static|final|abstract|synchronized|native|volatile|transient|class|interface|enum|extends|implements|new|return|if|else|for|while|do|switch|case|default|break|continue|throw|throws|try|catch|finally|this|super|null|true|false|instanceof|var|record|sealed|void|override|fun|val|object|companion|data|when|is|in|out)\b/g;
+  const TY=/\b(int|long|double|float|boolean|byte|char|short|String|Object|Integer|Long|Double|Float|Boolean|List|Map|Set|Collection|Iterator|Optional|Stream|StringBuilder|Array|Pair|Triple)\b/g;
+  const escaped=esc(src);
+  return escaped
+    .replace(/(\/\*[\s\S]*?\*\/)/g,'<span class="cm">$1</span>')
+    .replace(/(&quot;(?:[^&]|&(?!quot;))*&quot;)/g,'<span class="st">$1</span>')
+    .replace(/(\/\/[^\n]*)/g,'<span class="cm">$1</span>')
+    .replace(KW,'<span class="kw">$1</span>')
+    .replace(TY,'<span class="ty">$1</span>')
+    .replace(/\b(\d+[LlFfDd]?)\b/g,'<span class="nu">$1</span>')
+    .replace(/@(\w+)/g,'<span class="an">@$1</span>');
+}
+
+function onOutEdit(){
+  const fi=openTabs[activeTab]; if(fi==null)return;
+  const text=G('out-body').innerText||G('out-body').textContent;
+  files[fi].portedContent=text;
+  const lines=text.split('\n');
+  G('out-gtr').textContent=lines.map((_,i)=>String(i+1).padStart(4)).join('\n');
+}
+
+// ── Line diff view ─────────────────────────────────────────────────────────────
+function renderLineDiff(orig, ported){
+  const dl=diffLines(orig, ported);
+  let adds=0, dels=0;
+  let html='';
+  for(const l of dl){
+    if(l.type==='add')adds++;
+    if(l.type==='del')dels++;
+    const numA=l.lineA?String(l.lineA).padStart(4):'    ';
+    const numB=l.lineB?String(l.lineB).padStart(4):'    ';
+    const sign=l.type==='add'?'+':l.type==='del'?'-':' ';
+    html+=`<div class="dl ${l.type}"><span class="dl-num">${numA} ${numB}</span><span class="dl-code">${sign} ${esc(l.text)}</span></div>`;
+  }
+  G('diff-lines').innerHTML=html||'<div style="padding:16px;color:var(--t4)">No differences</div>';
+  G('diff-summary').textContent=`+${adds} −${dels}`;
+}
+
+// ── Port logic ────────────────────────────────────────────────────────────────
+const getSrc=()=>G('src-ver').value;
+const getTgt=()=>G('tgt-ver').value;
+const getLoader=()=>G('loader').value;
+const getMap=()=>G('mapping').value;
+const activeIdx=()=>openTabs[activeTab]??-1;
+
+async function portActive(){const fi=activeIdx();if(fi<0||busy)return;await portFile(fi)}
+async function portAll(){
+  if(busy)return;busy=true;
+  G('btn-all').disabled=true;G('btn-port').disabled=true;
+  G('spin').style.display='';G('spin2').style.display='';
+  setStatus('busy',`Porting ${files.length} files...`);
+  log(`Port all: ${getSrc()} → ${getTgt()} [${portMode}/${getLoader()}]`,'acc');
+  for(let i=0;i<files.length;i++){setProgress((i/files.length)*100);await portFile(i)}
+  setProgress(100);setTimeout(()=>setProgress(0),800);
+  G('btn-all').disabled=false;G('btn-port').disabled=false;
+  G('spin').style.display='none';G('spin2').style.display='none';
+  G('btn-exp').style.display='';busy=false;
+  const done=files.filter(f=>f.ported).length;
+  setStatus('ok',`${done}/${files.length} ported`);
+  log(`Done — ${done}/${files.length} files ported`,'ok');
+  updateSB();updateHealth();
+}
+
+async function portFile(fi){
+  const f=files[fi]; setDot2(fi,'run');
+  log(`Porting [${f.type}] ${f.name}...`,'info');
+  const src=getSrc(),tgt=getTgt(),loader=getLoader();
+  try{
+    let ported='',changes=[],valIssues=[];
+    if(/gradle/i.test(f.name)){
+      ported=updateGradle(f.content,tgt,loader)+`\n// MC Porter v5: ${src} → ${tgt}\n`;
+      log(`  ${f.name}: gradle deps updated for ${tgt}`,'ok');
+      changes=[{note:`Gradle dependencies updated for ${tgt}/${loader}`}];
+    } else if(/\.(toml|json|properties|yml|yaml|md|txt)$/i.test(f.name)){
+      ported=f.content;log(`  ${f.name}: passed through`,'warn');
+    } else if(portMode==='offline'){
+      const res=applyMappings(f.content,src,tgt);
+      const summary=`\n// MC Porter v5 offline [${src}→${tgt}] — ${res.changes.length} remaps\n`;
+      ported=res.code+summary;
+      changes=res.changes;
+      valIssues=validateCode(ported,tgt);
+      if(res.changes.length)res.changes.slice(0,6).forEach(c=>log(`  ↳ ${c.note}`+(c.pass>1?` (pass ${c.pass})`:''),'warn'));
+      else log(`  No offline rules matched — try Claude AI mode for deep analysis`,'warn');
+      if(valIssues.filter(v=>v.severity==='error').length)
+        log(`  ${valIssues.filter(v=>v.severity==='error').length} validation error(s) detected`,'err');
+      log(`  ${f.name}: ${res.changes.length} remap(s), ${valIssues.length} validation issue(s)`,'ok');
+    } else {
+      const key=G('api-key').value.trim(); if(!key)throw new Error('No API key set');
+      ported=await portWithClaude(f,src,tgt,loader,getMap(),key,fi);
+      valIssues=validateCode(ported,tgt);
+    }
+    const conf=scorePort(f.content,ported,src,tgt);
+    files[fi]={...files[fi],portedContent:ported,ported:true,error:false,changes,validationIssues:valIssues,confidence:conf};
+    setDot2(fi,'ok');
+    log(`  ${f.name}: confidence ${conf}%`,conf>=75?'ok':conf>=40?'warn':'err');
+    if(fi===activeIdx()){
+      setCode('out',ported);
+      G('out-live').classList.add('on');
+      G('out-tag').textContent=`ported ✓  ${conf}%`;
+      G('btn-copy').style.display='';
+      renderLineDiff(f.content,ported);
+      renderChanges(changes,valIssues);
+    }
+  }catch(e){
+    log(`  ${f.name}: ${e.message}`,'err');files[fi].error=true;setDot2(fi,'err');
+  }
+  renderTree();updateSB();updateHealth();
+}
+
+async function portWithClaude(f,src,tgt,loader,mapping,key,fi){
+  const isMixin=f.type==='mixin';
+  const sys=`You are an expert Minecraft ${loader} mod/client version porter using ${mapping} mappings.
+Port from MC ${src} to MC ${tgt}. File type: ${f.type}. Is mixin: ${isMixin}.
+STRICT RULES:
+- Output ONLY raw source code. Zero markdown. Zero fences. Zero preamble.
+- Add // PORT: comment on each changed line explaining the change.
+- End with // === PORT SUMMARY === block: APIs changed, manual steps, correct gradle deps.
+- Fix EVERYTHING: packages, method renames, registry changes, render API, data components, mixin targets, event buses, shader system.
+${isMixin?'- MIXIN SPECIAL: Update all @Mixin targets, @Shadow members, and @Inject method descriptors for '+tgt+'\n':''}
+- Make it compile. No placeholder TODOs.`;
+  if(fi===activeIdx()){setCode('out','');G('out-live').classList.remove('on')}
+  window.mp.offChunk(); let full='';
+  window.mp.onChunk(c=>{
+    full+=c;
+    if(fi===activeIdx()){
+      const lines=full.split('\n');
+      G('out-gtr').textContent=lines.map((_,i)=>String(i+1).padStart(4)).join('\n');
+      G('out-body').innerHTML=hlJava(full);
+      G('out-body').parentElement.scrollTop=G('out-body').parentElement.scrollHeight;
+    }
+  });
+  await window.mp.claude({key,system:sys,userMsg:`Port this ${f.name}:\n${f.content}`});
+  window.mp.offChunk(); return full;
+}
+
+// ── Info / changes panels ─────────────────────────────────────────────────────
+function renderFileInfo(f){
+  const lines=f.content.split('\n').length;
+  const size=new Blob([f.content]).size;
+  const sz=size>1024?(size/1024).toFixed(1)+' KB':size+' B';
+  const imports=(f.content.match(/^import /gm)||[]).length;
+  const methods=(f.content.match(/\b(public|private|protected|static|void|fun)\s+\w+\s*\(/g)||[]).length;
+  const isMixin=/@Mixin\s*\(/.test(f.content);
+  const conf=f.confidence;
+  let confHtml='';
+  if(conf!=null){
+    const cc=confClass(conf);
+    const barColor=cc==='high'?'var(--grn)':cc==='mid'?'var(--amb)':'var(--red)';
+    const grade=conf>=85?'Excellent':conf>=70?'Good':conf>=50?'Fair':conf>=30?'Low':'Poor';
+    confHtml=`
+    <div class="conf-arc">
+      <div class="conf-num ${cc}">${conf}%</div>
+      <div class="conf-bar-wrap">
+        <div class="conf-bar-bg"><div class="conf-bar-fill" style="width:${conf}%;background:${barColor}"></div></div>
+        <div class="conf-lbl">${grade} confidence — ${f.validationIssues?.filter(v=>v.severity==='error').length||0} errors, ${f.validationIssues?.filter(v=>v.severity==='warn').length||0} warnings</div>
+      </div>
+    </div>`;
+  }
+  G('info-body').innerHTML=`
+    ${confHtml}
+    <div class="info-sec-hdr">File</div>
+    <div class="irow"><span class="ik">Name</span><span class="iv acc">${esc(f.name)}</span></div>
+    <div class="irow"><span class="ik">Type</span><span class="iv">${f.type}${isMixin?' <span style="color:var(--pur);font-size:10px">@Mixin</span>':''}</span></div>
+    <div class="irow"><span class="ik">Lines</span><span class="iv">${lines.toLocaleString()}</span></div>
+    <div class="irow"><span class="ik">Size</span><span class="iv">${sz}</span></div>
+    <div class="irow"><span class="ik">Imports</span><span class="iv">${imports}</span></div>
+    <div class="irow"><span class="ik">Methods</span><span class="iv">~${methods}</span></div>
+    <div class="irow"><span class="ik">Status</span><span class="iv ${f.ported?'grn':f.error?'red':'amb'}">${f.ported?'Ported ✓':f.error?'Error':'Pending'}</span></div>
+    <div class="irow"><span class="ik">Path</span><span class="iv" style="font-size:10px;color:var(--t3)">${esc(f.path||'')}</span></div>`;
+}
+
+function renderChanges(changes, valIssues){
+  const body=G('changes-body');
+  if(!changes?.length&&!valIssues?.length){
+    body.innerHTML='<div style="color:var(--t4);font-size:12px;padding:4px 0">Port a file to see changes</div>';
+    return;
+  }
+  let html='';
+  if(valIssues?.length){
+    html+=`<div class="info-sec-hdr">Validation (${valIssues.length})</div>`;
+    html+=valIssues.map(v=>{
+      const icon=v.severity==='error'?'🔴':v.severity==='warn'?'🟡':'🔵';
+      return`<div class="val-item"><span class="val-icon">${icon}</span><span class="val-msg">${esc(v.note)}</span>${v.count>1?`<span class="val-cnt">×${v.count}</span>`:''}`;
+    }).join('');
+  }
+  if(changes?.length){
+    html+=`<div class="info-sec-hdr">Remaps (${changes.length})</div>`;
+    html+=changes.map(c=>`<div class="diff-entry"><div class="diff-note"><span class="diff-arr">→</span><span>${esc(c.note)}</span>${c.pass>1?`<span class="diff-pass">pass ${c.pass}</span>`:''}</div></div>`).join('');
+  }
+  body.innerHTML=html;
+}
+
+// ── Find in file ──────────────────────────────────────────────────────────────
+function toggleFind(){
+  const bar=G('find-bar');
+  if(bar.classList.contains('show')){closeFind()}
+  else{bar.classList.add('show');G('find-in').focus()}
+}
+function closeFind(){
+  G('find-bar').classList.remove('find-bar');
+  G('find-bar').style.display='none';
+  G('find-bar').className='';
+  G('find-cnt').textContent='';
+  // Re-render to clear highlights
+  const fi=activeIdx();
+  if(fi>=0)setCode('orig',files[fi].content);
+}
+function toggleFind(){
+  const bar=G('find-bar');
+  const isShowing=bar.classList.contains('show');
+  if(isShowing){bar.classList.remove('show');G('find-cnt').textContent='';const fi=activeIdx();if(fi>=0)setCode('orig',files[fi].content);}
+  else{bar.classList.add('show');G('find-in').value='';G('find-in').focus();}
+}
+function doFind(query){
+  findMatches=[];findIdx=0;
+  if(!query.trim()){G('find-cnt').textContent='';const fi=activeIdx();if(fi>=0)setCode('orig',files[fi].content);return;}
+  const fi=activeIdx();if(fi<0)return;
+  const text=files[fi].content;
+  const lower=text.toLowerCase();const q=query.toLowerCase();
+  let pos=0;
+  while((pos=lower.indexOf(q,pos))>=0){findMatches.push(pos);pos+=q.length}
+  G('find-cnt').textContent=findMatches.length?`${findMatches.length} match${findMatches.length>1?'es':''}`:' No matches';
+  if(findMatches.length){findIdx=0;highlightFind(text,query)}
+}
+function findNext(dir){
+  if(!findMatches.length)return;
+  findIdx=(findIdx+dir+findMatches.length)%findMatches.length;
+  const fi=activeIdx();if(fi<0)return;
+  highlightFind(files[fi].content,G('find-in').value);
+}
+function highlightFind(text,query){
+  if(!query)return;
+  const q=query.toLowerCase();
+  let html='', pos=0, hitI=0;
+  while(pos<text.length){
+    const next=text.toLowerCase().indexOf(q,pos);
+    if(next<0){html+=esc(text.slice(pos));break;}
+    html+=esc(text.slice(pos,next));
+    const cls=hitI===findIdx?'find-cur':'find-hit';
+    html+=`<span class="${cls}">${esc(text.slice(next,next+query.length))}</span>`;
+    hitI++;pos=next+query.length;
+  }
+  G('orig-body').innerHTML=html;
+  G('find-cnt').textContent=`${findIdx+1}/${findMatches.length}`;
+}
+function findKey(e){if(e.key==='Enter'){e.shiftKey?findNext(-1):findNext(1)}if(e.key==='Escape')toggleFind()}
+
+// ── Export / save ─────────────────────────────────────────────────────────────
+async function exportAll(){
+  const toExport=files.filter(f=>f.ported).map(f=>({name:f.name,rel:f.rel||f.name,content:f.portedContent}));
+  if(!toExport.length){log('No ported files to export','warn');return}
+  const dest=await window.mp.saveOutput(toExport);
+  if(dest)log(`Exported ${toExport.length} files → ${dest}`,'ok');
+}
+async function saveActive(){
+  const fi=activeIdx();if(fi<0)return;
+  const content=G('out-body').innerText||G('out-body').textContent;
+  files[fi].portedContent=content;
+  const ok=await window.mp.saveFile({path:files[fi].path,content});
+  log(ok?`Saved ${files[fi].name}`:`Failed to save ${files[fi].name}`,ok?'ok':'err');
+}
+function copyOut(){
+  navigator.clipboard.writeText(G('out-body').innerText||G('out-body').textContent)
+    .then(()=>{const b=G('btn-copy');b.textContent='Copied!';setTimeout(()=>b.textContent='Copy',1200)});
+}
+function clearAll(){
+  files=[];openTabs=[];activeTab=-1;renderTree();
+  G('dropzone').style.display='';G('editor-wrap').style.display='none';
+  G('btn-exp').style.display='none';G('tb-file').textContent='No project loaded';
+  G('warn-banner').className='';updateSB();updateHealth();log('Project cleared','info');
+}
+
+// ── Stats modal ───────────────────────────────────────────────────────────────
+function showStats(){
+  const done=files.filter(f=>f.ported);
+  const total=files.length;
+  const avgConf=done.length?Math.round(done.reduce((s,f)=>s+(f.confidence||0),0)/done.length):0;
+  const errors=done.reduce((s,f)=>s+(f.validationIssues||[]).filter(v=>v.severity==='error').length,0);
+  const remaps=done.reduce((s,f)=>s+(f.changes||[]).length,0);
+  const grid=G('stats-grid');
+  const mkCard=(val,lbl,color)=>`<div class="stat-card"><div class="stat-val" style="color:${color}">${val}</div><div class="stat-lbl">${lbl}</div></div>`;
+  grid.innerHTML=
+    mkCard(`${done.length}/${total}`,'Files Ported','var(--acc2)')+
+    mkCard(avgConf+'%','Avg Confidence',avgConf>=75?'var(--grn)':avgConf>=40?'var(--amb)':'var(--red)')+
+    mkCard(remaps,'Total Remaps','var(--cyn)')+
+    mkCard(errors,'Validation Errors',errors>0?'var(--red)':'var(--grn)');
+  const tbl=G('stats-table');
+  if(done.length){
+    tbl.innerHTML=`<div class="info-sec-hdr" style="margin-top:16px">Per-file confidence</div>`+
+      done.map(f=>{
+        const c=f.confidence||0;
+        const fc=c>=75?'var(--grn)':c>=40?'var(--amb)':'var(--red)';
+        return`<div class="st-row">
+          <span class="st-name">${esc(f.name)}</span>
+          <div class="st-conf-bar"><div class="st-conf-fill" style="width:${c}%;background:${fc}"></div></div>
+          <span class="st-pct">${c}%</span>
+        </div>`;
+      }).join('');
+  } else {
+    tbl.innerHTML='<div style="color:var(--t4);font-size:12px;padding:8px 0">Port some files to see per-file stats</div>';
+  }
+  G('stats-modal').classList.add('show');
+}
+function hideStats(){G('stats-modal').classList.remove('show')}
+
+// ── Right panel ───────────────────────────────────────────────────────────────
+function toggleRight(tab){
+  const rp=G('right');
+  if(rightOpen===tab&&rp.classList.contains('open')){rp.classList.remove('open');rightOpen=null;return}
+  rp.classList.add('open');rightOpen=tab;rpTab(tab);
+}
+function rpTab(t){
+  rightOpen=t;
+  ['ai','info','changes'].forEach(n=>{G('rpt-'+n)?.classList.toggle('on',n===t);G('rps-'+n)?.classList.toggle('on',n===t)});
+}
+
+// ── View ──────────────────────────────────────────────────────────────────────
+function setView(v){
+  G('v-dc').style.display=v==='dc'?'flex':'none';
+  G('v-diff').style.display=v==='diff'?'flex':'none';
+  G('v-asm').style.display=v==='asm'?'flex':'none';
+  ['dc','diff','asm'].forEach(n=>G('vb-'+n)?.classList.toggle('on',n===v));
+}
+
+// ── Mode ──────────────────────────────────────────────────────────────────────
+function setMode(m){
+  portMode=m;
+  G('p-off').classList.toggle('on',m==='offline');
+  G('p-ai').classList.toggle('on',m==='claude');
+  G('api-block').style.display=m==='claude'?'':'none';
+  G('mode-note').textContent=m==='offline'
+    ?'Instant remap via baked-in mapping tables. Multi-pass + mixin engine + validation.'
+    :'Deep AI port via Claude. Needs API key from console.anthropic.com.';
+  G('sb-mode').textContent=m==='offline'?'Offline':'Claude AI';
+  log(`Mode: ${m==='offline'?'Offline (instant, multi-pass)':'Claude AI (deep port)'}`,'info');
+}
+function saveKey(){const k=G('api-key').value.trim();if(k){localStorage.setItem('mp-key',k);log('API key saved','ok')}}
+
+// ── AI ────────────────────────────────────────────────────────────────────────
+function aiKey(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendAI()}}
+function clearAI(){aiHistory=[];G('ai-msgs').innerHTML='';log('AI chat cleared','info')}
+async function sendAI(){
+  const inp=G('ai-in'),msg=inp.value.trim();if(!msg)return;inp.value='';
+  const key=G('api-key').value.trim();
+  if(!key){addAI('a','Add your Claude API key in the sidebar first.');return}
+  const fi=activeIdx();
+  let ctx='';
+  if(fi>=0){
+    const f=files[fi];
+    const valSummary=f.validationIssues?.length?`\nValidation issues: ${f.validationIssues.map(v=>v.note).join('; ')}`:'';
+    ctx=`\n\nFile: ${f.name} (${f.type})\nPorting: ${getSrc()} → ${getTgt()}\nLoader: ${getLoader()}\nMappings: ${getMap()}\nConfidence: ${f.confidence??'unported'}%${valSummary}\n\nOriginal (first 2500 chars):\n${f.content.slice(0,2500)}\n${f.ported?'Ported (first 2000 chars):\n'+f.portedContent.slice(0,2000):''}`;
+  }
+  addAI('u',msg);aiHistory.push({role:'user',content:msg+(ctx||'')});
+  const bubble=addAI('a','...');
+  window.mp.offChunk();let full='';
+  window.mp.onChunk(c=>{full+=c;bubble.textContent=full});
+  try{
+    await window.mp.claude({
+      key,
+      system:`You are an expert Minecraft modding assistant specializing in version porting. Context: porting ${getSrc()} to ${getTgt()}, loader ${getLoader()}, mappings ${getMap()}. Be concise, technical, precise. Show concrete code examples. Focus on actionable fixes.`,
+      userMsg:aiHistory.map(m=>m.content).join('\n\n')
+    });
+  }catch(e){bubble.textContent='Error: '+e.message}
+  window.mp.offChunk();aiHistory.push({role:'assistant',content:full});
+  bubble.textContent=full;
+  G('ai-msgs').scrollTop=G('ai-msgs').scrollHeight;
+}
+function addAI(role,txt){const el=document.createElement('div');el.className='amsg '+role;el.textContent=txt;G('ai-msgs').appendChild(el);G('ai-msgs').scrollTop=G('ai-msgs').scrollHeight;return el}
+
+// ── Log with filtering ────────────────────────────────────────────────────────
+function toggleLogFilter(el){
+  const f=el.dataset.f;
+  if(logFilters.has(f)){logFilters.delete(f);el.classList.remove('on')}
+  else{logFilters.add(f);el.classList.add('on')}
+  renderLog();
+}
+function renderLog(){
+  const body=G('log-body');
+  if(!logFilters.size){
+    body.innerHTML=logEntries.map(e=>e.html).join('');
+  } else {
+    body.innerHTML=logEntries.filter(e=>logFilters.has(e.type)).map(e=>e.html).join('');
+  }
+  body.scrollTop=body.scrollHeight;
+}
+function log(msg,type=''){
+  const t=new Date().toLocaleTimeString('en',{hour12:false});
+  const html=`<div class="ll"><span class="lt">${t}</span><span class="lm ${type}">${esc(String(msg))}</span></div>`;
+  logEntries.push({type,html});
+  if(logEntries.length>500)logEntries.shift();
+  renderLog();
+}
+
+// ── UI helpers ────────────────────────────────────────────────────────────────
+function setDot2(fi,state){const el=G('fd-'+fi);if(el)el.className='fi-dot'+(state?` ${state}`:'')}
+function setProgress(pct){const f=G('pfill');f.style.width=pct+'%';f.style.opacity=pct>0&&pct<100?'1':'0'}
+function setStatus(s,t){const d=G('sdot');d.className='sdot'+(s?' '+s:'');G('stxt').textContent=t}
+function updateHealth(){
+  const done=files.filter(f=>f.ported);
+  if(!done.length){G('health-fill').style.width='0%';G('health-fill').style.background='var(--grn)';return}
+  const avg=done.reduce((s,f)=>s+(f.confidence||0),0)/done.length;
+  G('health-fill').style.width=avg+'%';
+  G('health-fill').style.background=avg>=75?'var(--grn)':avg>=40?'var(--amb)':'var(--red)';
+}
+function updateSB(){
+  const done=files.filter(f=>f.ported).length;
+  G('sb-files').textContent=files.length;
+  G('sb-ported').textContent=done;
+  G('sb-ver').textContent=`${G('src-ver')?.value||'?'} → ${G('tgt-ver')?.value||'?'}`;
+  if(files.length)setStatus(done===files.length?'ok':done>0?'busy':'',`${done}/${files.length} ported`);
+}
+</script>
+</body>
+</html>
